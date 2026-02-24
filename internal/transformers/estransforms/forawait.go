@@ -44,18 +44,14 @@ const (
 
 type forawaitTransformer struct {
 	transformers.Transformer
+	superAccessState
 	compilerOptions *core.CompilerOptions
 
-	enclosingFunctionFlags ast.FunctionFlags
-	forAwaitHierarchyFacts forAwaitHierarchyFacts
-	// Keeps track of property names accessed on super (`super.x`) within async functions.
-	capturedSuperProperties *collections.Set[string]
-	// Whether the async function contains an element access on super (`super[x]`).
-	hasSuperElementAccess      bool
-	hasSuperPropertyAssignment bool
-	superBinding               *ast.IdentifierNode
-	superIndexBinding          *ast.IdentifierNode
-	exportedVariableStatement  bool
+	enclosingFunctionFlags    ast.FunctionFlags
+	forAwaitHierarchyFacts    forAwaitHierarchyFacts
+	superBinding              *ast.IdentifierNode
+	superIndexBinding         *ast.IdentifierNode
+	exportedVariableStatement bool
 
 	superPropertyNodeVisitor *ast.NodeVisitor
 	noAsyncModifierVisitor   *ast.NodeVisitor
@@ -76,38 +72,6 @@ func newforawaitTransformer(opts *transformers.TransformOptions) *transformers.T
 	})
 	tx.superAccessVisitor = tx.EmitContext().NewNodeVisitor(tx.visitSuperAccessInBody)
 	return result
-}
-
-// trackSuperAccess records super property/element accesses and super property assignments
-// for the enclosing async generator method body. Called from both the main visitor and the
-// super property visitor to ensure super accesses are tracked regardless of whether the node
-// has transform flags.
-func (tx *forawaitTransformer) trackSuperAccess(node *ast.Node) {
-	if tx.capturedSuperProperties == nil {
-		return
-	}
-	switch node.Kind {
-	case ast.KindPropertyAccessExpression:
-		if node.Expression().Kind == ast.KindSuperKeyword {
-			tx.capturedSuperProperties.Add(node.Name().Text())
-		}
-	case ast.KindElementAccessExpression:
-		if node.Expression().Kind == ast.KindSuperKeyword {
-			tx.hasSuperElementAccess = true
-		}
-	case ast.KindBinaryExpression:
-		if ast.IsAssignmentOperator(node.AsBinaryExpression().OperatorToken.Kind) && assignmentTargetContainsSuperProperty(node.AsBinaryExpression().Left) {
-			tx.hasSuperPropertyAssignment = true
-		}
-	case ast.KindPrefixUnaryExpression:
-		if isUpdateExpression(node) && assignmentTargetContainsSuperProperty(node.AsPrefixUnaryExpression().Operand) {
-			tx.hasSuperPropertyAssignment = true
-		}
-	case ast.KindPostfixUnaryExpression:
-		if isUpdateExpression(node) && assignmentTargetContainsSuperProperty(node.AsPostfixUnaryExpression().Operand) {
-			tx.hasSuperPropertyAssignment = true
-		}
-	}
 }
 
 func (tx *forawaitTransformer) affectsSubtree(excludeFacts forAwaitHierarchyFacts, includeFacts forAwaitHierarchyFacts) bool {
